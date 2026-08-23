@@ -1,18 +1,29 @@
 """Telas de navegação por teclado: menus, editor de configurações e o
 seletor de arquivos que serão copiados."""
+import os
 from prompt_toolkit import Application, prompt
 from prompt_toolkit.data_structures import Point
 from prompt_toolkit.key_binding import KeyBindings
 from prompt_toolkit.layout import HSplit, Layout, Window
 from prompt_toolkit.layout.controls import FormattedTextControl
+from prompt_toolkit.shortcuts import clear
 
-from config import CONFIG_FILES, NORMALIZERS, load_list, save_list, normalize_plain
+from config import CONFIG_FILES, NORMALIZERS, load_list, normalize_plain, save_list
 from scanner import choose_files, choose_folder, load_gitignore_patterns, scan_folder
 
 
-def request_value():
+def clear_terminal():
+	"""Limpa o terminal de forma segura no Windows e Unix."""
 	try:
-		value = prompt("Novo valor: ").strip()
+		clear()
+	except Exception:
+		os.system("cls" if os.name == "nt" else "clear")
+
+
+def request_value(title: str = "Novo valor: ", default: str = ""):
+	clear_terminal()
+	try:
+		value = prompt(title, default=default).strip()
 	except (EOFError, KeyboardInterrupt):
 		return None
 
@@ -20,6 +31,7 @@ def request_value():
 
 
 def edit_configuration_list(title: str, file_path, normalizer=normalize_plain):
+	clear_terminal()
 	values = load_list(file_path)
 	values.sort(key=str.casefold)
 	cursor = 0
@@ -38,7 +50,7 @@ def edit_configuration_list(title: str, file_path, normalizer=normalize_plain):
 		return (
 			f"\n\n{title}: {len(values)} | Atual: {current}\n"
 			"--------------------------------\n\n"
-			"[↑↓] mover  [A] adiciona  [E] editar  "
+			"[↑↓] mover  [A] adicionar  [E] editar  "
 			"[Del/Backspace] remover  [Esc] voltar"
 		)
 
@@ -98,7 +110,7 @@ def edit_configuration_list(title: str, file_path, normalizer=normalize_plain):
 		result = app.run()
 
 		if result == "add":
-			value = request_value()
+			value = request_value(title=f"Adicionar em {title}: ")
 
 			if value is not None:
 				value = normalizer(value)
@@ -108,10 +120,12 @@ def edit_configuration_list(title: str, file_path, normalizer=normalize_plain):
 					save_list(file_path, values)
 					cursor = values.index(value)
 
+			clear_terminal()
 			continue
 
 		if result == "edit":
-			value = request_value()
+			current_val = values[cursor] if values else ""
+			value = request_value(title=f"Editar em {title}: ", default=current_val)
 
 			if value is not None and values:
 				value = normalizer(value)
@@ -121,17 +135,16 @@ def edit_configuration_list(title: str, file_path, normalizer=normalize_plain):
 					save_list(file_path, values)
 					cursor = values.index(value)
 
+			clear_terminal()
 			continue
 
+		clear_terminal()
 		return
 
 
 def select_menu(options, header: str = "", footer_hint: str = "[↑↓] mover  [Enter] selecionar  [Esc] voltar"):
-	"""Menu navegável por setas em tela cheia.
-
-	options: lista de tuplas (rótulo, valor). Retorna o valor escolhido,
-	ou None se o usuário cancelar (Esc / Ctrl+C).
-	"""
+	"""Menu navegável por setas em tela cheia."""
+	clear_terminal()
 	cursor = 0
 
 	def render_body():
@@ -185,7 +198,9 @@ def select_menu(options, header: str = "", footer_hint: str = "[↑↓] mover  [
 		full_screen=True,
 	)
 
-	return app.run()
+	res = app.run()
+	clear_terminal()
+	return res
 
 
 def edit_configurations():
@@ -207,12 +222,13 @@ def edit_configurations():
 		edit_configuration_list(title, file_path, normalizer)
 
 
-def file_interface(files, known_files, configuration, file_bases):
+def file_interface(files, known_files, configuration, file_bases, sensitive_files=None):
+	clear_terminal()
 	cursor = 0
 
 	def render_body():
 		if not files:
-			return "Nenhum arquivo.\n"
+			return "Nenhum arquivo selecionado.\n"
 
 		return "\n".join(
 			f"{'→ ' if index == cursor else '  '}{file_path}"
@@ -224,7 +240,7 @@ def file_interface(files, known_files, configuration, file_bases):
 		return (
 			f"\n\nArquivos: {len(files)} | Atual: {current}\n"
 			"[↑↓] mover  [Del/Backspace] remover  "
-			"[A] adicionar pasta  [F] adicionar arquivo  [Enter] copiar  [Esc] sair"
+			"[A] adicionar pasta  [F] adicionar arquivo  [Enter] confirmar  [Esc] sair"
 		)
 
 	def get_cursor_position():
@@ -289,11 +305,18 @@ def file_interface(files, known_files, configuration, file_bases):
 
 			if folder:
 				gitignore_patterns = load_gitignore_patterns(folder)
-				files.extend(
-					scan_folder(folder, known_files, configuration, gitignore_patterns, file_bases)
+				new_files = scan_folder(
+					folder,
+					known_files,
+					configuration,
+					gitignore_patterns,
+					file_bases,
+					sensitive_files=sensitive_files,
 				)
+				files.extend(new_files)
 				files.sort(key=lambda item: str(item).casefold())
 
+			clear_terminal()
 			continue
 
 		if result == "add_file":
@@ -310,6 +333,8 @@ def file_interface(files, known_files, configuration, file_bases):
 				file_bases[file_path] = file_path.parent
 
 			files.sort(key=lambda item: str(item).casefold())
+			clear_terminal()
 			continue
 
+		clear_terminal()
 		return result

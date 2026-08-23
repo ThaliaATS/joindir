@@ -1,11 +1,11 @@
 """Processamento do conteúdo dos arquivos antes de virar texto final:
-remoção do comentário de versão, caminho relativo à pasta escolhida e
-otimização para reduzir a quantidade de tokens enviada a uma IA."""
+remoção de comentários de versão, caminhos relativos estruturados e
+otimização segura para reduzir tokens enviados para a LLM."""
 import re
 from pathlib import Path
 
 from scanner import read_file
-
+from security import detect_secrets_in_content
 
 VERSION_COMMENT_RE = re.compile(r"\bvers", re.IGNORECASE)
 LINE_COMMENT_PREFIXES = ("#", "//")
@@ -13,13 +13,7 @@ BLOCK_COMMENT_TOKENS = (("/*", "*/"), ("<!--", "-->"))
 
 
 def strip_version_comment(content: str) -> str:
-	"""Remove um comentário de versão no topo do arquivo, se houver.
-
-	Suporta comentário de linha (# ou //) e de bloco (/* ... */ ou
-	<!-- ... -->), desde que o texto do comentário contenha "vers"
-	(versão/version/versao). Também remove as linhas em branco que
-	sobrarem logo em seguida.
-	"""
+	"""Remove um comentário de versão no topo do arquivo, se houver."""
 	stripped = content.lstrip()
 	leading_ws_len = len(content) - len(stripped)
 
@@ -52,26 +46,25 @@ def strip_version_comment(content: str) -> str:
 
 
 def _collapse_internal_spaces(line: str) -> str:
-	"""Colapsa 2+ espaços seguidos em 1 espaço só, preservando a
-	indentação inicial da linha (tabs ou espaços)."""
+	"""Colapsa 2+ espaços seguidos em 1 espaço só, preservando a indentação inicial."""
 	indent_len = len(line) - len(line.lstrip(" \t"))
 	indent, rest = line[:indent_len], line[indent_len:]
 	rest = re.sub(r" {2,}", " ", rest)
 	return indent + rest
 
 
-def _strip_comment_only_lines(content: str) -> str:
-	"""Remove linhas que não têm código nenhum: linhas em branco e
-	linhas que são só comentário — inclusive um bloco /* ... */ ou
-	<!-- ... --> espalhado por várias linhas (ex: cabeçalho JSDoc).
+def _strip_comment_only_lines(content: str, is_markdown: bool = False) -> str:
+	"""Remove linhas sem código (em branco ou apenas comentários).
 
-	Não mexe em comentário que vem depois de código na mesma linha
-	(ex: "x = 1  // nota"), pois isso exigiria entender a sintaxe de
-	cada linguagem para não confundir com string/URL.
+	Para arquivos Markdown, cabeçalhos iniciados com '#' NÃO são tratados
+	como comentários, preservando a hierarquia do documento.
 	"""
 	result = []
 	in_block = False
 	block_end = ""
+
+	line_prefixes = () if is_markdown else LINE_COMMENT_PREFIXES
+	block_tokens = (("<!--", "-->"),) if is_markdown else BLOCK_COMMENT_TOKENS
 
 	for line in content.splitlines():
 		stripped = line.strip()
@@ -84,17 +77,17 @@ def _strip_comment_only_lines(content: str) -> str:
 		if not stripped:
 			continue
 
-		if any(stripped.startswith(prefix) for prefix in LINE_COMMENT_PREFIXES):
+		if line_prefixes and any(stripped.startswith(prefix) for prefix in line_prefixes):
 			continue
 
 		is_block_start = False
 
-		for start_token, end_token in BLOCK_COMMENT_TOKENS:
+		for start_token, end_token in block_tokens:
 			if stripped.startswith(start_token):
 				is_block_start = True
 
 				if end_token in stripped[len(start_token):]:
-					break  # comentário de bloco inteiro nessa mesma linha
+					break
 
 				in_block = True
 				block_end = end_token
@@ -108,19 +101,9 @@ def _strip_comment_only_lines(content: str) -> str:
 	return "\n".join(result)
 
 
-def optimize_content(content: str) -> str:
-	"""Reduz o tamanho do conteúdo para diminuir tokens ao enviar para
-	uma IA:
-
-	- remove linhas sem código (em branco ou só com comentário,
-	  inclusive blocos /* ... */ e <!-- ... --> de várias linhas)
-	- colapsa espaços internos repetidos em 1 só (preserva indentação)
-	- remove espaços sobrando no fim das linhas
-
-	Não mexe em comentário no fim de uma linha de código, nem na
-	indentação em si, para não perder o entendimento da estrutura.
-	"""
-	content = _strip_comment_only_lines(content)
+def optimize_content(content: str, is_markdown: bool = False) -> str:
+	"""Reduz o tamanho do conteúdo para diminuir tokens com segurança."""
+	content = _strip_comment_only_lines(content, is_markdown=is_markdown)
 	lines = []
 
 	for line in content.splitlines():
@@ -133,26 +116,25 @@ def optimize_content(content: str) -> str:
 
 
 def relative_display_path(file_path: Path, file_bases: dict) -> str:
-	"""Retorna o caminho a partir da pasta escolhida (incluindo o nome
-	dela), em vez do caminho absoluto completo."""
+	"""Retorna o caminho com barras normais a partir da pasta escolhida."""
 	base = file_bases.get(file_path)
 
 	if base is None:
-		return str(file_path)
+		return str(file_path).replace("\\", "/")
 
 	try:
 		relative = file_path.relative_to(base)
+		path_obj = Path(base.name) / relative
+		return str(path_obj).replace("\\", "/")
 	except ValueError:
-		return str(file_path)
-
-	return str(Path(base.name) / relative)
+		return str(file_path).replace("\\", "/")
 
 
-def build_entries(files, file_bases):
-	"""Lê cada arquivo uma única vez e devolve (caminho_relativo, conteudo),
-	já com o comentário de versão removido."""
+def build_entries(files: list[Path], file_bases: dict):
+	"""Lê os arquivos e devolve a lista de entradas, arquivos com falha e segredos detectados."""
 	entries = []
 	failed_files = []
+	secrets_detected = {}
 
 	for file_path in files:
 		content = read_file(file_path)
@@ -162,17 +144,45 @@ def build_entries(files, file_bases):
 			content = ""
 		else:
 			content = strip_version_comment(content)
+			found_secrets = detect_secrets_in_content(content)
+			if found_secrets:
+				secrets_detected[file_path] = found_secrets
 
-		entries.append((relative_display_path(file_path, file_bases), content))
+		is_markdown = file_path.suffix.casefold() == ".md"
+		display_path = relative_display_path(file_path, file_bases)
+		entries.append((display_path, content, is_markdown))
 
-	return entries, failed_files
+	return entries, failed_files, secrets_detected
 
 
-def render_text(entries, optimize: bool = False) -> str:
-	parts = []
+def render_text(entries: list, project_name: str | None = None, optimize: bool = False) -> str:
+	"""Renderiza o contexto estruturado pronto para LLMs."""
+	if not entries:
+		return ""
 
-	for display_path, content in entries:
-		body = optimize_content(content) if optimize else content
-		parts.extend((display_path, "", body, ""))
+	if not project_name:
+		first_path = entries[0][0]
+		project_name = first_path.split("/")[0] if "/" in first_path else "Projeto"
 
-	return "\n".join(parts)
+	header_parts = [
+		f"PROJECT: {project_name}",
+		"",
+		"FILES:",
+	]
+
+	for display_path, _, _ in entries:
+		header_parts.append(f"- {display_path}")
+
+	header_parts.append("")
+	header_parts.append("=" * 40)
+	header_parts.append("")
+
+	body_parts = []
+	for display_path, content, is_md in entries:
+		body = optimize_content(content, is_markdown=is_md) if optimize else content
+		body_parts.append(f"FILE: {display_path}\n\n{body}")
+
+	separator = "\n\n" + ("=" * 40) + "\n\n"
+	full_body = separator.join(body_parts)
+
+	return "\n".join(header_parts) + full_body + "\n"

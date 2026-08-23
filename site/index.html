@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Joindir — prepare seu projeto de código de forma rápida, segura e estruturada para LLMs.">
+  <title>Joindir — Contexto estruturado para IA</title>
+  <link rel="stylesheet" href="index.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="#" aria-label="Joindir início">
+      <span class="brand-mark">&gt;_</span>
+      <span>joindir</span>
+    </a>
+
+    <nav class="nav" aria-label="Navegação principal">
+      <a href="#como-funciona">Como funciona</a>
+      <a href="#recursos">Recursos</a>
+      <a href="https://github.com/ThaliaATS/joindir" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+    </nav>
+
+    <button class="theme-toggle" id="themeToggle" type="button" aria-label="Alternar tema">
+      <span id="themeIcon" aria-hidden="true">☾</span>
+      <span id="themeLabel">Escuro</span>
+    </button>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="terminal-window hero-terminal">
+        <div class="terminal-bar">
+          <div class="traffic-lights" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </div>
+          <span class="terminal-title">joindir — terminal</span>
+          <span class="terminal-status">● ready</span>
+        </div>
+
+        <div class="terminal-body">
+          <div class="prompt-line">
+            <span class="prompt">PS C:\projeto&gt;</span>
+            <span class="command" id="typedCommand"></span><span class="cursor">|</span>
+          </div>
+          <div class="output-line">
+            <span class="muted">Scanning...</span>
+          </div>
+          <div class="output-line">
+            <span class="muted">[!] 1 arquivo sensível excluído (.env)</span>
+          </div>
+          <div class="output-line">
+            <span class="success">✓</span> 18 arquivos preparados · ~14.2k tokens (-34%)
+          </div>
+          <div class="output-line">
+            <span class="success">✓</span> [OK] Arquivo salvo em context.txt
+          </div>
+        </div>
+      </div>
+
+      <div class="hero-copy">
+        <div class="eyebrow"><span>●</span> open source · gratuito · v2.0</div>
+        <h1>Prepare seu projeto<br><span>para a IA.</span></h1>
+        <p>
+          Reúna arquivos relevantes, filtre dependências pesadas, bloqueie dados sensíveis
+          e gere um contexto limpo e estruturado para ChatGPT, Claude e Gemini.
+        </p>
+
+        <div class="hero-actions">
+          <a class="button button-primary" href="https://github.com/ThaliaATS/joindir/releases/latest" target="_blank" rel="noopener noreferrer">
+            <span>↓</span> Baixar Joindir
+          </a>
+          <a class="button button-secondary" href="https://github.com/ThaliaATS/joindir" target="_blank" rel="noopener noreferrer">
+            Ver no GitHub <span>↗</span>
+          </a>
+        </div>
+
+        <p class="install-hint">
+          Windows · Python 3 · CLI &amp; TUI
+        </p>
+      </div>
+    </section>
+
+    <section class="section" id="como-funciona">
+      <div class="section-heading">
+        <span class="section-number">01</span>
+        <div>
+          <h2>Simples por design.</h2>
+          <p>Sem configuração complicada. Escolha, filtre com segurança e copie.</p>
+        </div>
+      </div>
+
+      <div class="steps">
+        <article class="step">
+          <span class="step-number">01</span>
+          <div>
+            <h3>Aponte o projeto</h3>
+            <p>Rode <code>joindir .</code> no terminal ou escolha a pasta pela janela nativa.</p>
+          </div>
+        </article>
+
+        <article class="step">
+          <span class="step-number">02</span>
+          <div>
+            <h3>Varredura &amp; Proteção</h3>
+            <p>Poda pastas pesadas e bloqueia automaticamente <code>.env</code>, credenciais e chaves.</p>
+          </div>
+        </article>
+
+        <article class="step">
+          <span class="step-number">03</span>
+          <div>
+            <h3>Copie o Contexto</h3>
+            <p>Texto estruturado com índice do projeto, delimitadores e tokens otimizados.</p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" id="recursos">
+      <div class="section-heading">
+        <span class="section-number">02</span>
+        <div>
+          <h2>Feito para o desenvolvedor.</h2>
+          <p>Leve, seguro, rápido e focado em preparar código com máxima fidelidade.</p>
+        </div>
+      </div>
+
+      <div class="feature-grid">
+        <article class="feature">
+          <span class="feature-icon">&gt;_</span>
+          <h3>CLI &amp; TUI</h3>
+          <p>Use flags diretas como <code>-o</code>, <code>-out</code> e <code>-c</code> para automação ou navegue pela interface interativa.</p>
+        </article>
+
+        <article class="feature">
+          <span class="feature-icon">🔒</span>
+          <h3>Proteção Anti-Vazamento</h3>
+          <p>Bloqueio preventivo de <code>.env</code>, certificados, chaves privadas e detecção de tokens/secrets no código.</p>
+        </article>
+
+        <article class="feature">
+          <span class="feature-icon">⚡</span>
+          <h3>Varredura com Poda</h3>
+          <p>Poda imediata de <code>node_modules</code>, <code>.git</code>, <code>venv</code> e <code>dist</code> para varrer repositórios grandes em milissegundos.</p>
+        </article>
+
+        <article class="feature">
+          <span class="feature-icon">📄</span>
+          <h3>Formato para LLMs</h3>
+          <p>Índice <code>PROJECT:</code>, <code>FILES:</code> e delimitadores padronizados para a IA entender a árvore do projeto.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="download-section">
+      <div>
+        <span class="eyebrow"><span>●</span> pronto para começar?</span>
+        <h2>Seu projeto.<br>Um contexto.</h2>
+      </div>
+      <a class="button button-primary" href="https://github.com/ThaliaATS/joindir/releases/latest" target="_blank" rel="noopener noreferrer">
+        ↓ Baixar Joindir
+      </a>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span>joindir vβ1.260823</span>
+    <span>open source · feito para devs</span>
+    <a href="https://github.com/ThaliaATS/joindir" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+  </footer>
+
+  <script src="index.js"></script>
+</body>
+</html>

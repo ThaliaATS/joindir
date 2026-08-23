@@ -1,9 +1,9 @@
-"""Configuração do ShortFlow Copy: extensões aceitas, pastas/arquivos
-ignorados. Cada valor é lido/salvo em um arquivo de texto simples
-dentro da pasta "config", um por linha.
+"""Configuração de pastas e arquivos ignorados/incluídos.
+
+Cada valor é lido e salvo em um arquivo de texto simples dentro da
+pasta "config", um por linha.
 """
 from pathlib import Path
-
 
 CONFIG_DIR = Path(__file__).resolve().parent / "config"
 CONFIG_FILES = {
@@ -13,24 +13,52 @@ CONFIG_FILES = {
 	"ignored_files": CONFIG_DIR / "ignorar_arquivos.txt",
 }
 
+DEFAULT_CONFIG = {
+	"extensions": [
+		".css", ".html", ".ini", ".js", ".json", ".jsx",
+		".md", ".py", ".sh", ".sql", ".toml", ".ts",
+		".tsx", ".txt", ".yaml", ".yml",
+	],
+	"ignored_folders": [
+		".cache", ".git", ".gradle", ".hg", ".idea", ".mypy_cache",
+		".next", ".nuxt", ".pytest_cache", ".svn", ".terraform",
+		".turbo", ".venv", ".vscode", "__pycache__", "bin", "build",
+		"coverage", "dist", "env", "node_modules", "obj", "out",
+		"target", "vendor", "venv",
+	],
+	"ignored_suffixes": [
+		"-lock.json", ".bak", ".class", ".dll", ".exe", ".lock",
+		".log", ".map", ".min.js", ".o", ".pyc", ".so", ".tmp",
+	],
+	"ignored_files": [
+		".DS_Store", ".gitattributes", ".gitignore", "Cargo.lock",
+		"composer.lock", "package-lock.json", "pnpm-lock.yaml",
+		"poetry.lock", "Thumbs.db", "yarn.lock",
+	],
+}
+
 
 def ensure_configuration_files():
+	"""Garante que os arquivos de configuração existam com valores padrão."""
 	CONFIG_DIR.mkdir(exist_ok=True)
 
-	for file_path in CONFIG_FILES.values():
-		file_path.touch(exist_ok=True)
+	for key, file_path in CONFIG_FILES.items():
+		if not file_path.exists() or file_path.stat().st_size == 0:
+			save_list(file_path, DEFAULT_CONFIG.get(key, []))
 
 
 def load_list(file_path: Path):
+	if not file_path.exists():
+		return []
 	return [
 		line.strip()
-		for line in file_path.read_text(encoding="utf-8").splitlines()
+		for line in file_path.read_text(encoding="utf-8", errors="ignore").splitlines()
 		if line.strip()
 	]
 
 
 def save_list(file_path: Path, values):
-	values.sort(key=str.casefold)
+	values = sorted(set(values), key=str.casefold)
 	content = "\n".join(values)
 	file_path.write_text(f"{content}\n" if content else "", encoding="utf-8")
 
