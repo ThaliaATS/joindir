@@ -1,0 +1,315 @@
+"""Telas de navegação por teclado: menus, editor de configurações e o
+seletor de arquivos que serão copiados."""
+from prompt_toolkit import Application, prompt
+from prompt_toolkit.data_structures import Point
+from prompt_toolkit.key_binding import KeyBindings
+from prompt_toolkit.layout import HSplit, Layout, Window
+from prompt_toolkit.layout.controls import FormattedTextControl
+
+from config import CONFIG_FILES, NORMALIZERS, load_list, save_list, normalize_plain
+from scanner import choose_files, choose_folder, load_gitignore_patterns, scan_folder
+
+
+def request_value():
+	try:
+		value = prompt("Novo valor: ").strip()
+	except (EOFError, KeyboardInterrupt):
+		return None
+
+	return value or None
+
+
+def edit_configuration_list(title: str, file_path, normalizer=normalize_plain):
+	values = load_list(file_path)
+	values.sort(key=str.casefold)
+	cursor = 0
+
+	def render_body():
+		if not values:
+			return "Nenhum valor.\n"
+
+		return "\n".join(
+			f"{'→ ' if index == cursor else '  '}{value}"
+			for index, value in enumerate(values)
+		)
+
+	def render_footer():
+		current = values[cursor] if values else "-"
+		return (
+			f"\n\n{title}: {len(values)} | Atual: {current}\n"
+			"--------------------------------\n\n"
+			"[↑↓] mover  [A] adiciona  [E] editar  "
+			"[Del/Backspace] remover  [Esc] voltar"
+		)
+
+	def get_cursor_position():
+		return Point(x=0, y=cursor)
+
+	control = FormattedTextControl(
+		lambda: render_body() + render_footer(),
+		get_cursor_position=get_cursor_position,
+	)
+	bindings = KeyBindings()
+
+	@bindings.add("up")
+	def move_up(event):
+		nonlocal cursor
+		if cursor > 0:
+			cursor -= 1
+
+	@bindings.add("down")
+	def move_down(event):
+		nonlocal cursor
+		if cursor < len(values) - 1:
+			cursor += 1
+
+	@bindings.add("a")
+	def add_value(event):
+		event.app.exit(result="add")
+
+	@bindings.add("e")
+	def edit_value(event):
+		if values:
+			event.app.exit(result="edit")
+
+	@bindings.add("delete")
+	@bindings.add("backspace")
+	def remove_value(event):
+		nonlocal cursor
+		if not values:
+			return
+
+		values.pop(cursor)
+		save_list(file_path, values)
+		cursor = min(cursor, max(0, len(values) - 1))
+
+	@bindings.add("escape")
+	@bindings.add("c-c")
+	def leave_editor(event):
+		event.app.exit(result="back")
+
+	app = Application(
+		layout=Layout(HSplit([Window(control, always_hide_cursor=True)])),
+		key_bindings=bindings,
+		full_screen=True,
+	)
+
+	while True:
+		result = app.run()
+
+		if result == "add":
+			value = request_value()
+
+			if value is not None:
+				value = normalizer(value)
+
+				if value:
+					values.append(value)
+					save_list(file_path, values)
+					cursor = values.index(value)
+
+			continue
+
+		if result == "edit":
+			value = request_value()
+
+			if value is not None and values:
+				value = normalizer(value)
+
+				if value:
+					values[cursor] = value
+					save_list(file_path, values)
+					cursor = values.index(value)
+
+			continue
+
+		return
+
+
+def select_menu(options, header: str = "", footer_hint: str = "[↑↓] mover  [Enter] selecionar  [Esc] voltar"):
+	"""Menu navegável por setas em tela cheia.
+
+	options: lista de tuplas (rótulo, valor). Retorna o valor escolhido,
+	ou None se o usuário cancelar (Esc / Ctrl+C).
+	"""
+	cursor = 0
+
+	def render_body():
+		return "\n".join(
+			f"{'→ ' if index == cursor else '  '}{label}"
+			for index, (label, _value) in enumerate(options)
+		)
+
+	def render():
+		parts = []
+
+		if header:
+			parts.append(header)
+
+		parts.append(render_body())
+		parts.append("")
+		parts.append(footer_hint)
+		return "\n".join(parts)
+
+	def get_cursor_position():
+		offset = header.count("\n") + 1 if header else 0
+		return Point(x=0, y=offset + cursor)
+
+	control = FormattedTextControl(render, get_cursor_position=get_cursor_position)
+	bindings = KeyBindings()
+
+	@bindings.add("up")
+	def move_up(event):
+		nonlocal cursor
+		if cursor > 0:
+			cursor -= 1
+
+	@bindings.add("down")
+	def move_down(event):
+		nonlocal cursor
+		if cursor < len(options) - 1:
+			cursor += 1
+
+	@bindings.add("enter")
+	def confirm(event):
+		event.app.exit(result=options[cursor][1])
+
+	@bindings.add("escape")
+	@bindings.add("c-c")
+	def cancel(event):
+		event.app.exit(result=None)
+
+	app = Application(
+		layout=Layout(HSplit([Window(control, always_hide_cursor=True)])),
+		key_bindings=bindings,
+		full_screen=True,
+	)
+
+	return app.run()
+
+
+def edit_configurations():
+	config_map = {
+		"extensions": ("Extensões", CONFIG_FILES["extensions"], NORMALIZERS["extensions"]),
+		"ignored_folders": ("Pastas ignoradas", CONFIG_FILES["ignored_folders"], NORMALIZERS["ignored_folders"]),
+		"ignored_suffixes": ("Finais ignorados", CONFIG_FILES["ignored_suffixes"], NORMALIZERS["ignored_suffixes"]),
+		"ignored_files": ("Arquivos ignorados (nome exato)", CONFIG_FILES["ignored_files"], NORMALIZERS["ignored_files"]),
+	}
+	menu_options = [(label, key) for key, (label, _path, _norm) in config_map.items()]
+
+	while True:
+		choice = select_menu(menu_options, header="Editar configurações\n")
+
+		if choice is None:
+			return
+
+		title, file_path, normalizer = config_map[choice]
+		edit_configuration_list(title, file_path, normalizer)
+
+
+def file_interface(files, known_files, configuration, file_bases):
+	cursor = 0
+
+	def render_body():
+		if not files:
+			return "Nenhum arquivo.\n"
+
+		return "\n".join(
+			f"{'→ ' if index == cursor else '  '}{file_path}"
+			for index, file_path in enumerate(files)
+		)
+
+	def render_footer():
+		current = files[cursor].name if files else "-"
+		return (
+			f"\n\nArquivos: {len(files)} | Atual: {current}\n"
+			"[↑↓] mover  [Del/Backspace] remover  "
+			"[A] adicionar pasta  [F] adicionar arquivo  [Enter] copiar  [Esc] sair"
+		)
+
+	def get_cursor_position():
+		return Point(x=0, y=cursor)
+
+	control = FormattedTextControl(
+		lambda: render_body() + render_footer(),
+		get_cursor_position=get_cursor_position,
+	)
+	bindings = KeyBindings()
+
+	@bindings.add("up")
+	def move_up(event):
+		nonlocal cursor
+		if cursor > 0:
+			cursor -= 1
+
+	@bindings.add("down")
+	def move_down(event):
+		nonlocal cursor
+		if cursor < len(files) - 1:
+			cursor += 1
+
+	@bindings.add("delete")
+	@bindings.add("backspace")
+	def remove_file(event):
+		nonlocal cursor
+		if not files:
+			return
+
+		files.pop(cursor)
+		cursor = min(cursor, max(0, len(files) - 1))
+
+	@bindings.add("a")
+	def add_folder(event):
+		event.app.exit(result="add")
+
+	@bindings.add("f")
+	def add_file(event):
+		event.app.exit(result="add_file")
+
+	@bindings.add("enter")
+	def confirm(event):
+		event.app.exit(result="ok")
+
+	@bindings.add("escape")
+	@bindings.add("c-c")
+	def cancel(event):
+		event.app.exit(result="cancel")
+
+	app = Application(
+		layout=Layout(HSplit([Window(control, always_hide_cursor=True)])),
+		key_bindings=bindings,
+		full_screen=True,
+	)
+
+	while True:
+		result = app.run()
+
+		if result == "add":
+			folder = choose_folder()
+
+			if folder:
+				gitignore_patterns = load_gitignore_patterns(folder)
+				files.extend(
+					scan_folder(folder, known_files, configuration, gitignore_patterns, file_bases)
+				)
+				files.sort(key=lambda item: str(item).casefold())
+
+			continue
+
+		if result == "add_file":
+			selected_files = choose_files()
+
+			for file_path in selected_files:
+				file_path = file_path.resolve()
+
+				if file_path in known_files:
+					continue
+
+				known_files.add(file_path)
+				files.append(file_path)
+				file_bases[file_path] = file_path.parent
+
+			files.sort(key=lambda item: str(item).casefold())
+			continue
+
+		return result

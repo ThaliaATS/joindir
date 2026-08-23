@@ -1,3 +1,4 @@
+<!-- versao: 260726 -->
 # joindir
 
 ## Versão 2.0
