@@ -10,6 +10,7 @@ from prompt_toolkit.shortcuts import clear
 
 from config import CONFIG_FILES, NORMALIZERS, load_list, normalize_plain, save_list
 from scanner import choose_files, choose_folder, load_gitignore_patterns, scan_folder
+from tree import render_project_tree
 
 
 def clear_terminal():
@@ -222,32 +223,43 @@ def edit_configurations():
 		edit_configuration_list(title, file_path, normalizer)
 
 
-def file_interface(files, known_files, configuration, file_bases, sensitive_files=None):
+def file_interface(files, known_files, configuration, file_bases, sensitive_files=None, extra_context=None):
 	clear_terminal()
 	cursor = 0
+	extra_context = extra_context if extra_context is not None else []
+
+	def selection_items():
+		items = [("file", file_path, str(file_path)) for file_path in files]
+		items.extend(
+			("tree", tree, f"Montagem de \u00e1rvore para pasta {tree['name']}")
+			for tree in extra_context
+		)
+		return items
 
 	def render_body():
-		if not files:
-			return "Nenhum arquivo selecionado.\n"
-
+		items = selection_items()
+		if not items:
+			return "Nenhum arquivo ou \u00e1rvore selecionada.\n"
 		return "\n".join(
-			f"{'→ ' if index == cursor else '  '}{file_path}"
-			for index, file_path in enumerate(files)
+			f"{'→ ' if index == cursor else '  '}{label}"
+			for index, (_kind, _value, label) in enumerate(items)
 		)
 
-	def render_footer():
-		current = files[cursor].name if files else "-"
+	def render_header():
+		items = selection_items()
+		current = items[cursor][2] if items and cursor < len(items) else "-"
 		return (
-			f"\n\nArquivos: {len(files)} | Atual: {current}\n"
-			"[↑↓] mover  [Del/Backspace] remover  "
-			"[A] adicionar pasta  [F] adicionar arquivo  [Enter] confirmar  [Esc] sair"
+			f"Itens: {len(items)} | Atual: {current}\n"
+			"[??] mover  [Del/Backspace] remover  "
+			"[A] adicionar pasta  [F] adicionar arquivo  [T] adicionar \u00e1rvore  [Enter] confirmar  [Esc] sair"
+			"\n\n"
 		)
 
 	def get_cursor_position():
-		return Point(x=0, y=cursor)
+		return Point(x=0, y=3 + cursor)
 
 	control = FormattedTextControl(
-		lambda: render_body() + render_footer(),
+		lambda: render_header() + render_body(),
 		get_cursor_position=get_cursor_position,
 	)
 	bindings = KeyBindings()
@@ -261,18 +273,22 @@ def file_interface(files, known_files, configuration, file_bases, sensitive_file
 	@bindings.add("down")
 	def move_down(event):
 		nonlocal cursor
-		if cursor < len(files) - 1:
+		if cursor < len(selection_items()) - 1:
 			cursor += 1
 
 	@bindings.add("delete")
 	@bindings.add("backspace")
-	def remove_file(event):
+	def remove_item(event):
 		nonlocal cursor
-		if not files:
+		items = selection_items()
+		if not items:
 			return
-
-		files.pop(cursor)
-		cursor = min(cursor, max(0, len(files) - 1))
+		kind, value, _label = items[cursor]
+		if kind == "file":
+			files.remove(value)
+		else:
+			extra_context.remove(value)
+		cursor = min(cursor, max(0, len(selection_items()) - 1))
 
 	@bindings.add("a")
 	def add_folder(event):
@@ -281,6 +297,10 @@ def file_interface(files, known_files, configuration, file_bases, sensitive_file
 	@bindings.add("f")
 	def add_file(event):
 		event.app.exit(result="add_file")
+
+	@bindings.add("t")
+	def add_tree(event):
+		event.app.exit(result="tree")
 
 	@bindings.add("enter")
 	def confirm(event):
@@ -302,36 +322,41 @@ def file_interface(files, known_files, configuration, file_bases, sensitive_file
 
 		if result == "add":
 			folder = choose_folder()
-
 			if folder:
 				gitignore_patterns = load_gitignore_patterns(folder)
 				new_files = scan_folder(
-					folder,
-					known_files,
-					configuration,
-					gitignore_patterns,
-					file_bases,
-					sensitive_files=sensitive_files,
+					folder, known_files, configuration, gitignore_patterns,
+					file_bases, sensitive_files=sensitive_files,
 				)
 				files.extend(new_files)
 				files.sort(key=lambda item: str(item).casefold())
+			clear_terminal()
+			continue
 
+		if result == "tree":
+			tree_folder = choose_folder()
+			if tree_folder:
+				tree_text = render_project_tree(tree_folder, configuration)
+				tree_body = tree_text.split("\n", 2)
+				tree_contents = tree_body[2] if len(tree_body) > 2 else ""
+				extra_context.append({
+					"name": tree_folder.name,
+					"text": f"Tree {tree_folder.name}\n{tree_contents}",
+				})
+				clear_terminal()
+				print(f"\u00e1rvore da pasta '{tree_folder}' adicionada ao conte?do central.")
 			clear_terminal()
 			continue
 
 		if result == "add_file":
 			selected_files = choose_files()
-
 			for file_path in selected_files:
 				file_path = file_path.resolve()
-
 				if file_path in known_files:
 					continue
-
 				known_files.add(file_path)
 				files.append(file_path)
 				file_bases[file_path] = file_path.parent
-
 			files.sort(key=lambda item: str(item).casefold())
 			clear_terminal()
 			continue

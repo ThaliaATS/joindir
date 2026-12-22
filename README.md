@@ -1,6 +1,6 @@
 # joindir
 
-## Versão β1.260823
+## Versão β1.261222
 
 <p align="center">
   <img src="./preview.png" style="border-radius: 24px" alt="Preview" width="700">

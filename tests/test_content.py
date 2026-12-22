@@ -57,7 +57,8 @@ This is a paragraph.
 
 		rendered = render_text(entries, project_name="my-project")
 
-		self.assertTrue(rendered.startswith("PROJECT: my-project"))
+		self.assertTrue(rendered.startswith("FILES:"))
+		self.assertNotIn("PROJECT:", rendered)
 		self.assertIn("FILES:\n- my-project/src/main.py\n- my-project/src/utils.py", rendered)
 		self.assertIn("=" * 40, rendered)
 		self.assertIn("FILE: my-project/src/main.py\n\nprint('hello')", rendered)

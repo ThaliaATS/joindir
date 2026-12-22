@@ -10,6 +10,7 @@ from config import ensure_configuration_files, load_configuration
 from content import build_entries, render_text
 from scanner import choose_folder, choose_output_file, load_gitignore_patterns, scan_folder
 from ui import edit_configurations, file_interface, select_menu
+from tree import render_project_tree
 
 SEP_CHAR = "="
 SEP_NUM = 60
@@ -61,16 +62,24 @@ def finish(
 	auto_action: str | None = None,
 	output_path: Path | None = None,
 	force_optimized: bool = False,
+	extra_context: list[str] | None = None,
 ) -> str | None:
-	if not files:
-		print("Nenhum arquivo para processar.")
+	if not files and not extra_context:
+		print("Nenhum arquivo ou \u00e1rvore para processar.")
 		return None
 
 	entries, failed_files, secrets_detected = build_entries(files, file_bases)
 
 	normal_text = render_text(entries, optimize=False)
 	optimized_text = render_text(entries, optimize=True)
-
+	if extra_context:
+		addition = ("\n\n" + ("=" * 40) + "\n\n").join(
+			item["text"].rstrip() for item in extra_context if item.get("text", "").strip()
+		)
+		if addition:
+			separator = ("\n\n" if normal_text else "") + ("=" * 40) + "\n\n"
+			normal_text += separator + addition + "\n"
+			optimized_text += separator + addition + "\n"
 	normal_tokens = len(normal_text) // 4
 	optimized_tokens = len(optimized_text) // 4
 	economy = 100 - (optimized_tokens / normal_tokens * 100 if normal_tokens else 0)
@@ -212,13 +221,14 @@ def generate_file(
 			finish(files, file_bases, auto_action=action, output_path=output_path, force_optimized=force_optimized)
 			return
 
+		extra_context = []
 		while True:
-			result = file_interface(files, known_files, configuration, file_bases, sensitive_files=sensitive_files)
+			result = file_interface(files, known_files, configuration, file_bases, sensitive_files=sensitive_files, extra_context=extra_context)
 
 			if result != "ok":
 				return
 
-			next_action = finish(files, file_bases, force_optimized=force_optimized)
+			next_action = finish(files, file_bases, force_optimized=force_optimized, extra_context=extra_context)
 
 			if next_action == "reedit":
 				continue
@@ -248,7 +258,7 @@ def welcome():
 |____.'                   '--'   '--'                        
 
     Criado por: ThaliaATS
-    Versão: β1.260823
+    Versão: β1.261222
 """
 
 
@@ -314,6 +324,35 @@ def parse_cli_args(args: list[str]):
 	}
 
 
+
+def generate_tree_to_clipboard():
+    """Gera e copia a \u00e1rvore completa de uma pasta escolhida."""
+    folder = choose_folder()
+    if not folder:
+        return
+    tree_text = render_project_tree(folder, load_configuration())
+    choice = select_menu(
+        [
+            ("Copiar \u00e1rvore para \u00e1rea de transfer\u00eancia", "copy"),
+            ("Salvar \u00e1rvore como arvore.txt", "save"),
+            ("Voltar", "back"),
+        ],
+        header=f"\u00c1rvore do projeto: {folder}\n\n{tree_text[:12000]}",
+    )
+    if choice == "copy":
+        try:
+            pyperclip.copy(tree_text)
+            print("[OK] \u00c1rvore copiada para a \u00e1rea de transfer\u00eancia.")
+        except Exception as error:
+            print(f"[ERRO] N\u00e3o foi poss\u00edvel copiar: {error}")
+    elif choice == "save":
+        destination = choose_output_file()
+        if destination:
+            destination.write_text(tree_text, encoding="utf-8")
+            print(f"[OK] \u00c1rvore salva em: {destination}")
+
+
+
 def main():
 	ensure_configuration_files()
 
@@ -346,6 +385,7 @@ def main():
 		choice = select_menu(
 			[
 				("Gerar arquivo", "generate"),
+				("Gerar \u00e1rvore do projeto", "tree"),
 				("Editar configurações", "edit"),
 				("Sair", "exit"),
 			],
@@ -354,6 +394,8 @@ def main():
 
 		if choice == "generate":
 			generate_file()
+		elif choice == "tree":
+			generate_tree_to_clipboard()
 		elif choice == "edit":
 			edit_configurations()
 		else:

@@ -164,11 +164,7 @@ def render_text(entries: list, project_name: str | None = None, optimize: bool =
 		first_path = entries[0][0]
 		project_name = first_path.split("/")[0] if "/" in first_path else "Projeto"
 
-	header_parts = [
-		f"PROJECT: {project_name}",
-		"",
-		"FILES:",
-	]
+	header_parts = ["FILES:"]
 
 	for display_path, _, _ in entries:
 		header_parts.append(f"- {display_path}")
