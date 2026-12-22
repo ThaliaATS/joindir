@@ -1,5 +1,6 @@
 """Orquestra o fluxo principal do Joindir: varredura, segurança,
 seleção de arquivos, otimização e geração de contexto para LLMs."""
+
 import sys
 from pathlib import Path
 
@@ -8,10 +9,10 @@ import pyperclip
 from config import ensure_configuration_files, load_configuration
 from content import build_entries, render_text
 from scanner import choose_folder, choose_output_file, load_gitignore_patterns, scan_folder
-from ui import clear_terminal, edit_configurations, file_interface, select_menu
+from ui import edit_configurations, file_interface, select_menu
 
-sep_char = sep_char
-sep_num = 60
+SEP_CHAR = "="
+SEP_NUM = 60
 
 # Configura stdout/stderr para UTF-8 de forma segura em terminais Windows
 if hasattr(sys.stdout, "reconfigure"):
@@ -31,27 +32,27 @@ def show_sensitive_files_warning(sensitive_files: set[Path]):
 	if not sensitive_files:
 		return
 
-	print("\n" + sep_char * sep_num)
+	print("\n" + SEP_CHAR * SEP_NUM)
 	print("[!] ARQUIVOS POTENCIALMENTE SENSÍVEIS EXCLUÍDOS")
-	print(sep_char * sep_num)
+	print(SEP_CHAR * SEP_NUM)
 	print("Os seguintes arquivos foram ignorados por segurança:")
 	for s_file in sorted(sensitive_files):
 		print(f"  - {s_file.name}")
 	print("\nEles NÃO serão incluídos no contexto para a IA.")
-	print(sep_char * sep_num + "\n")
+	print(SEP_CHAR * SEP_NUM + "\n")
 
 
 def show_secrets_warning(secrets_detected: dict[Path, list[str]]):
 	if not secrets_detected:
 		return
 
-	print("\n" + sep_char * sep_num)
+	print("\n" + SEP_CHAR * SEP_NUM)
 	print("[!] AVISO: POSSÍVEIS SEGREDOS / TOKENS DETECTADOS")
-	print(sep_char * sep_num)
+	print(SEP_CHAR * SEP_NUM)
 	print("Padrões suspeitos foram encontrados no conteúdo dos arquivos:")
 	for file_path, patterns in secrets_detected.items():
 		print(f"  - {file_path.name}: {', '.join(patterns)}")
-	print(sep_char * sep_num + "\n")
+	print(SEP_CHAR * SEP_NUM + "\n")
 
 
 def finish(
@@ -129,9 +130,9 @@ def finish(
 
 	# Modo interativo: exibe o resumo em tela formatada e opções de próximos passos
 	summary_lines = [
-		sep_char * sep_num,
+		SEP_CHAR * SEP_NUM,
 		success_msg,
-		sep_char * sep_num,
+		SEP_CHAR * SEP_NUM,
 		"",
 		f"Arquivos          : {len(files)}",
 		f"Caracteres        : {len(text):,}",
@@ -206,7 +207,8 @@ def generate_file(
 			continue
 
 		if batch_mode:
-			action = "copy" if copy_to_clipboard else ("save" if output_path else "copy")
+			base_action = "copy" if copy_to_clipboard or not output_path else "save"
+			action = f"{base_action}_opt" if force_optimized else base_action
 			finish(files, file_bases, auto_action=action, output_path=output_path, force_optimized=force_optimized)
 			return
 

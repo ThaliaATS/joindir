@@ -1,6 +1,9 @@
+.cpp
 .css
+.h
 .html
 .ini
+.ino
 .js
 .json
 .jsx
