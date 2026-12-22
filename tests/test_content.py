@@ -55,7 +55,7 @@ This is a paragraph.
 			("my-project/src/utils.py", "def helper(): pass", False),
 		]
 
-		rendered = render_text(entries, project_name="my-project")
+		rendered = render_text(entries)
 
 		self.assertTrue(rendered.startswith("FILES:"))
 		self.assertNotIn("PROJECT:", rendered)

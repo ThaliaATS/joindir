@@ -3,9 +3,15 @@
 Cada valor é lido e salvo em um arquivo de texto simples dentro da
 pasta "config", um por linha.
 """
+import os
+import sys
 from pathlib import Path
 
-CONFIG_DIR = Path(__file__).resolve().parent / "config"
+if getattr(sys, "frozen", False):
+    user_config_root = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
+    CONFIG_DIR = user_config_root / "Joindir" / "config"
+else:
+    CONFIG_DIR = Path(__file__).resolve().parent / "config"
 CONFIG_FILES = {
 	"extensions": CONFIG_DIR / "extensoes.txt",
 	"ignored_folders": CONFIG_DIR / "ignorar_pastas.txt",
@@ -40,7 +46,7 @@ DEFAULT_CONFIG = {
 
 def ensure_configuration_files():
 	"""Garante que os arquivos de configuração existam com valores padrão."""
-	CONFIG_DIR.mkdir(exist_ok=True)
+	CONFIG_DIR.mkdir(parents=True, exist_ok=True)
 
 	for key, file_path in CONFIG_FILES.items():
 		if not file_path.exists() or file_path.stat().st_size == 0:
@@ -48,20 +54,33 @@ def ensure_configuration_files():
 
 
 def load_list(file_path: Path):
-	if not file_path.exists():
-		return []
-	return [
-		line.strip()
-		for line in file_path.read_text(encoding="utf-8", errors="ignore").splitlines()
-		if line.strip()
-	]
+    if not file_path.exists():
+        return []
+    try:
+        content = file_path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as error:
+        raise ValueError(
+            f"Configuração inválida em '{file_path}': o arquivo deve estar em UTF-8."
+        ) from error
+    return [line.strip() for line in content.splitlines() if line.strip()]
 
 
 def save_list(file_path: Path, values):
-	values = sorted(set(values), key=str.casefold)
-	content = "\n".join(values)
-	file_path.write_text(f"{content}\n" if content else "", encoding="utf-8")
-
+    unique_values = {}
+    for value in values:
+        cleaned = str(value).strip()
+        if cleaned:
+            unique_values.setdefault(cleaned.casefold(), cleaned)
+    ordered_values = sorted(unique_values.values(), key=str.casefold)
+    content = "\n".join(ordered_values)
+    file_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = file_path.with_name(f"{file_path.name}.tmp")
+    try:
+        temporary_path.write_text(f"{content}\n" if content else "", encoding="utf-8")
+        temporary_path.replace(file_path)
+    finally:
+        if temporary_path.exists():
+            temporary_path.unlink()
 
 def normalize_extension(value: str) -> str:
 	value = value.strip()

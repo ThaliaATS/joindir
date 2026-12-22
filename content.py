@@ -155,14 +155,10 @@ def build_entries(files: list[Path], file_bases: dict):
 	return entries, failed_files, secrets_detected
 
 
-def render_text(entries: list, project_name: str | None = None, optimize: bool = False) -> str:
+def render_text(entries: list, optimize: bool = False) -> str:
 	"""Renderiza o contexto estruturado pronto para LLMs."""
 	if not entries:
 		return ""
-
-	if not project_name:
-		first_path = entries[0][0]
-		project_name = first_path.split("/")[0] if "/" in first_path else "Projeto"
 
 	header_parts = ["FILES:"]
 

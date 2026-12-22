@@ -250,7 +250,7 @@ def file_interface(files, known_files, configuration, file_bases, sensitive_file
 		current = items[cursor][2] if items and cursor < len(items) else "-"
 		return (
 			f"Itens: {len(items)} | Atual: {current}\n"
-			"[??] mover  [Del/Backspace] remover  "
+			"[↑↓] mover  [Del/Backspace] remover  "
 			"[A] adicionar pasta  [F] adicionar arquivo  [T] adicionar \u00e1rvore  [Enter] confirmar  [Esc] sair"
 			"\n\n"
 		)
@@ -344,7 +344,7 @@ def file_interface(files, known_files, configuration, file_bases, sensitive_file
 					"text": f"Tree {tree_folder.name}\n{tree_contents}",
 				})
 				clear_terminal()
-				print(f"\u00e1rvore da pasta '{tree_folder}' adicionada ao conte?do central.")
+				print(f"\u00e1rvore da pasta '{tree_folder}' adicionada ao conteúdo central.")
 			clear_terminal()
 			continue
 

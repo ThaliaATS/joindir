@@ -3,14 +3,21 @@ seleção de arquivos, otimização e geração de contexto para LLMs."""
 
 import sys
 from pathlib import Path
+from typing import TypedDict
 
-import pyperclip
 
 from config import ensure_configuration_files, load_configuration
 from content import build_entries, render_text
 from scanner import choose_folder, choose_output_file, load_gitignore_patterns, scan_folder
 from ui import edit_configurations, file_interface, select_menu
 from tree import render_project_tree
+from cli import parse_cli_args, show_help
+from export import copy_text, save_text
+
+class ContextAddition(TypedDict):
+	name: str
+	text: str
+
 
 SEP_CHAR = "="
 SEP_NUM = 60
@@ -62,7 +69,7 @@ def finish(
 	auto_action: str | None = None,
 	output_path: Path | None = None,
 	force_optimized: bool = False,
-	extra_context: list[str] | None = None,
+	extra_context: list[ContextAddition] | None = None,
 ) -> str | None:
 	if not files and not extra_context:
 		print("Nenhum arquivo ou \u00e1rvore para processar.")
@@ -95,7 +102,7 @@ def finish(
 				("Salvar otimizado como copia.txt", "save_opt"),
 				("Cancelar", "cancel"),
 			],
-			header=f"Arquivos selecionados: {len(files)} | Normal: ~{normal_tokens:,} tokens\n",
+			header=f"Arquivos selecionados: {len(files)} | árvores: {len(extra_context or [])} | Normal: ~{normal_tokens:,} tokens\n",
 		)
 
 	if not choice or choice == "cancel":
@@ -107,7 +114,7 @@ def finish(
 
 	if choice in ("copy", "copy_opt"):
 		try:
-			pyperclip.copy(text)
+			copy_text(text)
 			success_msg = "[OK] Conteúdo copiado para a área de transferência com sucesso!"
 		except Exception as err:
 			success_msg = f"[ERRO] Falha ao copiar para o clipboard: {err}"
@@ -118,8 +125,7 @@ def finish(
 			return None
 
 		try:
-			destination.parent.mkdir(parents=True, exist_ok=True)
-			destination.write_text(text, encoding="utf-8")
+			save_text(text, destination)
 			success_msg = f"[OK] Arquivo salvo com sucesso em:\n{destination}"
 		except OSError as err:
 			success_msg = f"[ERRO] Falha ao salvar o arquivo: {err}"
@@ -128,6 +134,8 @@ def finish(
 	if auto_action is not None:
 		print(f"\n{success_msg}\n")
 		print(f"Arquivos          : {len(files)}")
+		print(f"\u00e1rvores           : {len(extra_context or [])}")
+		print(f"Itens de contexto : {len(files) + len(extra_context or [])}")
 		print(f"Caracteres        : {len(text):,}")
 		print(f"Tamanho           : {len(text) / 1024:.1f} KB")
 		print(f"Tokens (estimado) : ~{len(text) // 4:,}")
@@ -144,6 +152,8 @@ def finish(
 		SEP_CHAR * SEP_NUM,
 		"",
 		f"Arquivos          : {len(files)}",
+		f"\u00e1rvores           : {len(extra_context or [])}",
+		f"Itens de contexto : {len(files) + len(extra_context or [])}",
 		f"Caracteres        : {len(text):,}",
 		f"Tamanho           : {len(text) / 1024:.1f} KB",
 		f"Tokens (estimado) : ~{len(text) // 4:,}",
@@ -260,69 +270,6 @@ def welcome():
     Criado por: ThaliaATS
     Versão: β1.261222
 """
-
-
-def show_help():
-	print("""
-Joindir - Prepare projetos de código de forma simples para LLMs.
-
-Uso:
-  joindir [pasta] [opções]
-
-Opções:
-  -o, --optimized         Gera a saída no modo otimizado (remove comentários e espaços extras)
-  -out, --output <arq>    Salva o resultado diretamente no arquivo especificado
-  -c, --clipboard         Copia o resultado diretamente para a área de transferência
-  -h, --help              Exibe esta mensagem de ajuda
-
-Exemplos:
-  joindir                 Abre a interface interativa completa
-  joindir .               Abre a seleção de arquivos para o diretório atual
-  joindir . --optimized   Inicia a seleção no diretório atual com modo otimizado
-  joindir . --output out.txt  Gera e salva o contexto diretamente sem prompts
-  joindir . -c -o         Copia o contexto otimizado do diretório atual direto para o clipboard
-""")
-
-
-def parse_cli_args(args: list[str]):
-	preset_folder = None
-	force_optimized = False
-	output_path = None
-	copy_to_clipboard = False
-	show_help_flag = False
-
-	i = 0
-	while i < len(args):
-		arg = args[i]
-
-		if arg in ("-h", "--help"):
-			show_help_flag = True
-		elif arg in ("-o", "--optimized"):
-			force_optimized = True
-		elif arg in ("-c", "--clipboard", "--copy"):
-			copy_to_clipboard = True
-		elif arg in ("-out", "--output", "-o2"):
-			if i + 1 < len(args):
-				output_path = Path(args[i + 1])
-				i += 1
-			else:
-				print("Aviso: parâmetro --output requer o caminho do arquivo.")
-		elif not arg.startswith("-") and preset_folder is None:
-			candidate = Path(arg)
-			if candidate.is_dir():
-				preset_folder = candidate.resolve()
-			else:
-				print(f"Aviso: '{arg}' não é uma pasta válida.")
-		i += 1
-
-	return {
-		"preset_folder": preset_folder,
-		"force_optimized": force_optimized,
-		"output_path": output_path,
-		"copy_to_clipboard": copy_to_clipboard,
-		"show_help": show_help_flag,
-	}
-
 
 
 def generate_tree_to_clipboard():

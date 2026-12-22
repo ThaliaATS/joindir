@@ -7,14 +7,25 @@ from pathlib import Path
 from security import is_sensitive_filename
 
 
-def choose_folder():
+def _run_file_dialog(dialog_callable):
+	"""Executa um di?logo nativo e garante a libera??o da janela Tk."""
+	from tkinter import Tk
+
+	root = Tk()
 	try:
-		from tkinter import Tk, filedialog
-		root = Tk()
 		root.withdraw()
 		root.attributes("-topmost", True)
-		folder = filedialog.askdirectory(title="Escolha uma pasta")
+		return dialog_callable()
+	finally:
 		root.destroy()
+
+
+def choose_folder():
+	try:
+		from tkinter import filedialog
+		folder = _run_file_dialog(
+			lambda: filedialog.askdirectory(title="Escolha uma pasta")
+		)
 		return Path(folder) if folder else None
 	except Exception:
 		return None
@@ -22,36 +33,29 @@ def choose_folder():
 
 def choose_files():
 	try:
-		from tkinter import Tk, filedialog
-		root = Tk()
-		root.withdraw()
-		root.attributes("-topmost", True)
-		file_paths = filedialog.askopenfilenames(title="Escolha um ou mais arquivos")
-		root.destroy()
-		return [Path(f) for f in file_paths] if file_paths else []
+		from tkinter import filedialog
+		file_paths = _run_file_dialog(
+			lambda: filedialog.askopenfilenames(title="Escolha um ou mais arquivos")
+		)
+		return [Path(file_path) for file_path in file_paths] if file_paths else []
 	except Exception:
 		return []
 
 
 def choose_output_file():
 	try:
-		from tkinter import Tk, filedialog
-		root = Tk()
-		root.withdraw()
-		root.attributes("-topmost", True)
-
-		file_name = filedialog.asksaveasfilename(
-			title="Salvar copia.txt",
-			initialfile="copia.txt",
-			defaultextension=".txt",
-			filetypes=[("Arquivo de texto", "*.txt")],
+		from tkinter import filedialog
+		file_name = _run_file_dialog(
+			lambda: filedialog.asksaveasfilename(
+				title="Salvar copia.txt",
+				initialfile="copia.txt",
+				defaultextension=".txt",
+				filetypes=[("Arquivo de texto", "*.txt")],
+			)
 		)
-
-		root.destroy()
 		return Path(file_name) if file_name else None
 	except Exception:
 		return None
-
 
 def load_gitignore_patterns(folder: Path):
 	"""Lê um .gitignore na raiz da pasta escolhida, se existir.

@@ -30,12 +30,18 @@ class TestConfig(unittest.TestCase):
 
 	def test_save_and_load_list(self):
 		test_file = self.base_path / "test_list.txt"
-		values = ["beta", "alpha", "Gamma", "alpha"]
+		values = ["beta", "alpha", "Gamma", "alpha", "ALPHA"]
 		save_list(test_file, values)
 
 		loaded = load_list(test_file)
 		# Devem estar ordenados e sem duplicatas
 		self.assertEqual(loaded, ["alpha", "beta", "Gamma"])
+
+	def test_load_list_rejects_invalid_utf8_instead_of_silently_dropping_bytes(self):
+		test_file = self.base_path / "invalid.txt"
+		test_file.write_bytes(b"valid\ninvalid-\xff")
+		with self.assertRaisesRegex(ValueError, "deve estar em UTF-8"):
+			load_list(test_file)
 
 
 if __name__ == "__main__":
